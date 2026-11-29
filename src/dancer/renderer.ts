@@ -251,7 +251,7 @@ export interface DancerStageState {
   pose?: DancePoseName;
 }
 
-export const IPOD_AD_FIELDS = ["#ff2e88", "#b6ff00", "#00e5ff", "#ff5a36", "#9333ea"] as const;
+export const IPOD_AD_FIELDS = ["#25303b", "#354749", "#3d3f54", "#4a383f", "#2b3a42"] as const;
 
 function parseRgbChannels(color: string): [number, number, number] | null {
   const s = String(color || "").trim();
@@ -279,11 +279,11 @@ export function resolveVibrantAdField(fieldColor: string, beatIndex = 0): string
   const chroma = max - min;
   if (chroma < 32) {
     const idx = Math.abs(Math.floor(beatIndex / 8)) % IPOD_AD_FIELDS.length;
-    return IPOD_AD_FIELDS[idx] ?? "#ff2e88";
+    return IPOD_AD_FIELDS[idx] ?? "#25303b";
   }
-  // Boost saturation & vibrancy so Soundscape's 7x7 pastel/muted cells pop like iPod silhouette ads
+  // Subtle editorial color presence for Soundscape's 7x7 cells
   const mid = (max + min) / 2;
-  const boost = 1.65;
+  const boost = 1.25;
   const clamp255 = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
   return `rgb(${clamp255(mid + (r - mid) * boost)} ${clamp255(mid + (g - mid) * boost)} ${clamp255(mid + (b - mid) * boost)})`;
 }
@@ -489,7 +489,7 @@ export function drawClioHiDPI(
     grad.addColorStop(0.28, activeField);
     grad.addColorStop(1, "rgba(0,0,0,0)");
     ctx.save();
-    ctx.globalAlpha = 0.24 + Math.min(0.22, energy * 0.25);
+    ctx.globalAlpha = 0.16 + Math.min(0.14, energy * 0.18);
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(gx, gy, glowR, 0, Math.PI * 2);

@@ -65,6 +65,7 @@ interface BridgeClient {
   call: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
   on: (event: string, fn: (data: unknown) => void) => () => void;
   ready: () => boolean;
+  enableSnapshots?: (opts: { producer?: "canvas" | "dom"; target?: Element | null }) => void;
 }
 
 const PRESETS = [
@@ -217,6 +218,7 @@ export function SoundscapeApp() {
           if (d && typeof d === "object") setMedia(d as MediaSnapshot);
         });
         bridge.ready();
+        bridge.enableSnapshots?.({ producer: "canvas" });
         if (!bridge.standalone) {
           const snap = (await bridge.call("media.snapshot")) as MediaSnapshot | null;
           if (!disposed && snap) setMedia(snap);

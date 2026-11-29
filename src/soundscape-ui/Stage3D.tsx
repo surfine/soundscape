@@ -30,10 +30,16 @@ interface Stage3DProps {
 }
 
 const FILTER_LABELS: Record<StageFilter, { en: string; zh: string }> = {
-  smooth: { en: "Classic", zh: "经典平滑" },
-  "16bit": { en: "16-bit", zh: "16 位像素" },
-  "8bit": { en: "8-bit Bayer", zh: "8 位抖动" },
+  smooth: { en: "Smooth", zh: "平滑" },
+  "16bit": { en: "16-bit", zh: "16 位" },
+  "8bit": { en: "8-bit", zh: "8 位" },
 };
+
+function isDarkColor(colorStr: string): boolean {
+  const c = new THREE.Color(colorStr);
+  const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return lum < 0.42;
+}
 
 interface ClioRig {
   root: THREE.Group;
@@ -65,78 +71,75 @@ function createClioRig(): ClioRig {
   };
 
   const blackMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x050505,
-      roughness: 0.62,
-      metalness: 0.08,
+    new THREE.MeshLambertMaterial({
+      color: 0x07080a,
+      emissive: 0x040507,
     }),
   );
-  const eyeMat = track(new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+  const eyeMat = track(new THREE.MeshBasicMaterial({ color: 0x25303b }));
   const whiteMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0x262626,
-      roughness: 0.25,
-      metalness: 0.05,
+    new THREE.MeshLambertMaterial({
+      color: 0xf4f4f2,
+      emissive: 0x2a2a28,
     }),
   );
-  const darkDetailMat = track(new THREE.MeshBasicMaterial({ color: 0x161616 }));
+  const darkDetailMat = track(new THREE.MeshBasicMaterial({ color: 0x16171a }));
 
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
 
-  // Iconic rounded bean/chibi torso
-  const torsoGeo = track(new THREE.CapsuleGeometry(0.42, 0.2, 10, 20));
+  // Refined matte-obsidian silhouette torso
+  const torsoGeo = track(new THREE.CapsuleGeometry(0.36, 0.2, 10, 20));
   const torsoMesh = new THREE.Mesh(torsoGeo, blackMat);
-  torsoMesh.scale.set(1.18, 0.96, 0.78);
+  torsoMesh.scale.set(1.08, 0.94, 0.7);
   torsoMesh.castShadow = true;
   body.add(torsoMesh);
 
-  // Cut-out glowing eyes (match vibrant field color)
-  const eyeGeo = track(new THREE.CapsuleGeometry(0.036, 0.06, 4, 8));
+  // Subtle cut-out eyes matching background tone
+  const eyeGeo = track(new THREE.CapsuleGeometry(0.028, 0.052, 4, 8));
   const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-  leftEye.position.set(-0.14, 0.1, 0.32);
+  leftEye.position.set(-0.115, 0.085, 0.255);
   const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-  rightEye.position.set(0.14, 0.1, 0.32);
+  rightEye.position.set(0.115, 0.085, 0.255);
   body.add(leftEye, rightEye);
 
-  // White earbuds on Clio's sides
-  const earGeo = track(new THREE.SphereGeometry(0.045, 10, 10));
+  // Delicate white earbuds
+  const earGeo = track(new THREE.SphereGeometry(0.034, 10, 10));
   const earLeft = new THREE.Mesh(earGeo, whiteMat);
-  earLeft.position.set(-0.46, 0.1, 0.06);
+  earLeft.position.set(-0.37, 0.09, 0.05);
   const earRight = new THREE.Mesh(earGeo, whiteMat);
-  earRight.position.set(0.46, 0.1, 0.06);
+  earRight.position.set(0.37, 0.09, 0.05);
   body.add(earLeft, earRight);
 
-  // Little 3D tail
-  const tailGeo = track(new THREE.ConeGeometry(0.09, 0.32, 10));
+  // Tapered tail
+  const tailGeo = track(new THREE.ConeGeometry(0.065, 0.26, 10));
   const tail = new THREE.Mesh(tailGeo, blackMat);
-  tail.position.set(-0.18, -0.34, -0.28);
-  tail.rotation.set(-0.9, 0, 0.5);
+  tail.position.set(-0.15, -0.3, -0.22);
+  tail.rotation.set(-0.9, 0, 0.45);
   tail.castShadow = true;
   body.add(tail);
 
-  // Articulated arms
-  const upperArmGeo = track(new THREE.CapsuleGeometry(0.072, 0.24, 6, 10));
-  const foreArmGeo = track(new THREE.CapsuleGeometry(0.065, 0.22, 6, 10));
-  const handGeo = track(new THREE.SphereGeometry(0.085, 10, 10));
+  // Sleek articulated arms
+  const upperArmGeo = track(new THREE.CapsuleGeometry(0.054, 0.22, 6, 10));
+  const foreArmGeo = track(new THREE.CapsuleGeometry(0.048, 0.2, 6, 10));
+  const handGeo = track(new THREE.SphereGeometry(0.064, 10, 10));
 
   const buildArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.44, 0.04, 0);
+    shoulder.position.set(side * 0.37, 0.03, 0);
     const upper = new THREE.Mesh(upperArmGeo, blackMat);
-    upper.position.set(0, -0.15, 0);
+    upper.position.set(0, -0.14, 0);
     upper.castShadow = true;
     shoulder.add(upper);
 
     const elbow = new THREE.Group();
-    elbow.position.set(0, -0.3, 0);
+    elbow.position.set(0, -0.27, 0);
     const fore = new THREE.Mesh(foreArmGeo, blackMat);
-    fore.position.set(0, -0.14, 0);
+    fore.position.set(0, -0.13, 0);
     fore.castShadow = true;
     const hand = new THREE.Mesh(handGeo, blackMat);
-    hand.position.set(0, -0.28, 0);
+    hand.position.set(0, -0.25, 0);
     hand.castShadow = true;
     elbow.add(fore, hand);
     shoulder.add(elbow);
@@ -149,36 +152,37 @@ function createClioRig(): ClioRig {
 
   // Pure white 1st-gen iPod held in Clio's right hand
   const ipodGroup = new THREE.Group();
-  const ipodBody = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 0.26, 0.045)), whiteMat);
+  const ipodBody = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.23, 0.036)), whiteMat);
   ipodBody.castShadow = true;
-  const ipodScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.115, 0.085)), darkDetailMat);
-  ipodScreen.position.set(0, 0.055, 0.024);
-  const ipodWheel = new THREE.Mesh(track(new THREE.RingGeometry(0.025, 0.055, 18)), darkDetailMat);
-  ipodWheel.position.set(0, -0.055, 0.024);
+  const ipodScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.1, 0.075)), darkDetailMat);
+  ipodScreen.position.set(0, 0.048, 0.019);
+  const ipodWheel = new THREE.Mesh(track(new THREE.RingGeometry(0.022, 0.048, 18)), darkDetailMat);
+  ipodWheel.position.set(0, -0.048, 0.019);
   ipodGroup.add(ipodBody, ipodScreen, ipodWheel);
-  ipodGroup.position.set(0, -0.3, 0.05);
+  ipodGroup.position.set(0, -0.26, 0.045);
   rightArm.elbow.add(ipodGroup);
 
-  // Articulated legs
-  const thighGeo = track(new THREE.CapsuleGeometry(0.082, 0.22, 6, 10));
-  const shinGeo = track(new THREE.CapsuleGeometry(0.072, 0.22, 6, 10));
-  const shoeGeo = track(new THREE.BoxGeometry(0.18, 0.1, 0.28));
+  // Sleek articulated legs
+  const thighGeo = track(new THREE.CapsuleGeometry(0.062, 0.2, 6, 10));
+  const shinGeo = track(new THREE.CapsuleGeometry(0.054, 0.2, 6, 10));
+  const shoeGeo = track(new THREE.CapsuleGeometry(0.044, 0.14, 6, 10));
 
   const buildLeg = (side: -1 | 1) => {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.2, -0.36, 0);
+    hip.position.set(side * 0.17, -0.32, 0);
     const thigh = new THREE.Mesh(thighGeo, blackMat);
-    thigh.position.set(0, -0.14, 0);
+    thigh.position.set(0, -0.13, 0);
     thigh.castShadow = true;
     hip.add(thigh);
 
     const knee = new THREE.Group();
-    knee.position.set(0, -0.28, 0);
+    knee.position.set(0, -0.25, 0);
     const shin = new THREE.Mesh(shinGeo, blackMat);
-    shin.position.set(0, -0.14, 0);
+    shin.position.set(0, -0.13, 0);
     shin.castShadow = true;
     const shoe = new THREE.Mesh(shoeGeo, blackMat);
-    shoe.position.set(side * 0.03, -0.3, 0.06);
+    shoe.rotation.x = Math.PI / 2;
+    shoe.position.set(side * 0.02, -0.27, 0.05);
     shoe.castShadow = true;
     knee.add(shin, shoe);
     hip.add(knee);
@@ -405,7 +409,7 @@ export function Stage3D({
         (earWorld.z + ipodWorld.z) * 0.5 + 0.22,
       );
       const cordCurve = new THREE.CatmullRomCurve3([earWorld, midPoint, ipodWorld]);
-      cordMesh = new THREE.Mesh(new THREE.TubeGeometry(cordCurve, 18, 0.015, 6, false), cordMat);
+      cordMesh = new THREE.Mesh(new THREE.TubeGeometry(cordCurve, 18, 0.01, 6, false), cordMat);
       scene.add(cordMesh);
 
       renderer.render(scene, camera);
@@ -473,23 +477,27 @@ export function Stage3D({
           </div>
           <div class="ss-stage-actions">
             <button type="button" class="ss-btn" onClick={onOpenPocketPlayer}>
-              {lang === "zh" ? "随身听" : "Pocket Player"}
+              {lang === "zh" ? "随身听" : "iPod"}
             </button>
             <button type="button" class="ss-btn" onClick={onSummonDancer}>
-              {lang === "zh" ? "归位桌宠" : "Summon Dancer"}
+              {lang === "zh" ? "归位" : "Reset"}
             </button>
             {onToggleFrameless ? (
               <button type="button" class="ss-btn" onClick={onToggleFrameless}>
-                {lang === "zh" ? "悬浮舞台" : "Float Stage"}
+                {lang === "zh" ? "悬浮" : "Float"}
               </button>
             ) : null}
             <button type="button" class="ss-btn" onClick={() => setPaused((v) => !v)}>
-              {paused ? (lang === "zh" ? "恢复" : "Resume") : lang === "zh" ? "暂停" : "Pause"}
+              {paused ? (lang === "zh" ? "继续" : "Resume") : lang === "zh" ? "暂停" : "Pause"}
             </button>
           </div>
         </div>
       ) : null}
-      <div class={`ss-stage-viewport is-${filter} ${monochrome ? "is-monochrome" : ""}`}>
+      <div
+        class={`ss-stage-viewport is-${filter} ${monochrome ? "is-monochrome" : ""} ${
+          !monochrome && isDarkColor(resolveVibrantAdField(fieldColor, 0)) ? "is-dark-field" : ""
+        }`}
+      >
         <div ref={hostRef} class="ss-stage-canvas-host" />
         <div class="ss-stage-ad-badge" aria-hidden="true">
           <span class="ss-stage-ad-title">{trackTitle || "Soundscape"}</span>
