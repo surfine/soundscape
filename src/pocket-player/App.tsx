@@ -61,7 +61,7 @@ interface IpodAdCatalog {
 
 interface BridgeClient {
   standalone: boolean;
-  welcome: { language?: string; appearance?: { theme?: string } };
+  welcome: { language?: string; appearance?: { id?: string; theme?: string; oneBit?: boolean } };
   call: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
   on: (event: string, fn: (data: unknown) => void) => () => void;
   ready: () => boolean;
@@ -213,15 +213,19 @@ export function App() {
         });
         if (disposed) return;
         bridgeRef.current = bridge;
+        const applyTheme = (app?: { id?: string; theme?: string } | null) => {
+          const id = String(app?.id || app?.theme || "system-6");
+          setTheme(id);
+          document.documentElement.dataset.theme = id;
+        };
         setLang(detectLang(bridge.welcome.language));
-        setTheme(String(bridge.welcome.appearance?.theme || "classic"));
+        applyTheme(bridge.welcome.appearance);
         unsubLang = bridge.on("language.changed", (d) => {
           const l = (d as { language?: string } | null)?.language;
           if (l) setLang(detectLang(l));
         });
         unsubApp = bridge.on("appearance.changed", (d) => {
-          const th = (d as { theme?: string } | null)?.theme;
-          if (th) setTheme(String(th));
+          applyTheme(d as { id?: string; theme?: string } | null);
         });
         unsubMedia = bridge.on("media.changed", (d) => {
           if (d && typeof d === "object") setMedia(d as MediaSnapshot);
@@ -294,6 +298,17 @@ export function App() {
             action: () => pushScreen("now-playing", t("menu_now_playing", lang)),
           });
         }
+        list.push(
+          {
+            label: t("menu_stage", lang),
+            hasChevron: true,
+            action: () => void sendMediaCommand("open-stage"),
+          },
+          {
+            label: t("menu_summon_dancer", lang),
+            action: () => void sendMediaCommand("summon-dancer"),
+          },
+        );
         return list;
       }
       case "music":

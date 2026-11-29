@@ -289,6 +289,13 @@ body,
   padding: 16px;
 }
 
+.ss-app.is-frameless {
+  padding: 0;
+  gap: 0;
+  border: 0;
+  height: 100vh;
+}
+
 .ss-stage-view {
   display: flex;
   flex-direction: column;
@@ -304,16 +311,40 @@ body,
   gap: 6px;
 }
 
-.ss-stage-filters {
+.ss-stage-filters,
+.ss-stage-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
-.ss-stage-canvas-host {
+.ss-stage-viewport {
+  position: relative;
   flex: 1;
   min-height: 200px;
   border: 1px solid var(--ais6-border, #222);
   overflow: hidden;
+}
+
+.ss-stage-view.is-frameless .ss-stage-viewport {
+  border: 0;
+  min-height: 0;
+}
+
+.ss-stage-viewport.is-8bit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image: radial-gradient(#000 1px, transparent 0);
+  background-size: 4px 4px;
+  mix-blend-mode: multiply;
+}
+
+.ss-stage-canvas-host {
+  width: 100%;
+  height: 100%;
 }
 
 .ss-stage-webgl {
@@ -325,4 +356,36 @@ body,
 .ss-stage-webgl.is-16bit,
 .ss-stage-webgl.is-8bit {
   image-rendering: pixelated;
+}
+
+.ss-stage-ad-badge {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 44%;
+  pointer-events: none;
+  color: #000000;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.ss-stage-ad-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ss-stage-ad-artist {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

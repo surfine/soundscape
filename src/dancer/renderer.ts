@@ -55,7 +55,7 @@ function poly(ctx: CanvasRenderingContext2D, pts: [number, number][], color: str
   ctx.fill();
 }
 
-function danceGeom(sp: PoseSpec) {
+export function danceGeom(sp: PoseSpec) {
   const { GY, CX } = DU;
   const bw = sp.bw;
   const bh = sp.bh;
@@ -251,6 +251,136 @@ export interface DancerStageState {
   pose?: DancePoseName;
 }
 
+export const IPOD_AD_FIELDS = ["#ff2e88", "#b6ff00", "#00e5ff", "#ff5a36", "#9333ea"] as const;
+
+function parseRgbChannels(color: string): [number, number, number] | null {
+  const s = String(color || "").trim();
+  const rgbMatch = s.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
+  if (rgbMatch) {
+    return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+  }
+  const hexMatch = s.match(/^#([0-9a-f]{6})$/i);
+  if (hexMatch?.[1]) {
+    const n = Number.parseInt(hexMatch[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  return null;
+}
+
+export function resolveVibrantAdField(fieldColor: string, beatIndex = 0): string {
+  const rgb = parseRgbChannels(fieldColor);
+  if (!rgb) {
+    const idx = Math.abs(Math.floor(beatIndex / 8)) % IPOD_AD_FIELDS.length;
+    return IPOD_AD_FIELDS[idx] ?? "#ff2e88";
+  }
+  const [r, g, b] = rgb;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const chroma = max - min;
+  if (chroma < 32) {
+    const idx = Math.abs(Math.floor(beatIndex / 8)) % IPOD_AD_FIELDS.length;
+    return IPOD_AD_FIELDS[idx] ?? "#ff2e88";
+  }
+  // Boost saturation & vibrancy so Soundscape's 7x7 pastel/muted cells pop like iPod silhouette ads
+  const mid = (max + min) / 2;
+  const boost = 1.65;
+  const clamp255 = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return `rgb(${clamp255(mid + (r - mid) * boost)} ${clamp255(mid + (g - mid) * boost)} ${clamp255(mid + (b - mid) * boost)})`;
+}
+
+export interface SpriteAnchor {
+  earX: number;
+  earY: number;
+  ipodX: number;
+  ipodY: number;
+}
+
+export function drawSilhouetteSprite(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  st: Omit<DancerStageState, "fieldColor"> & { monochrome?: boolean },
+): SpriteAnchor {
+  ctx.clearRect(0, 0, width, height);
+  ctx.imageSmoothingEnabled = false;
+
+  const scale = Math.max(1, Math.floor(Math.min(width, height) / 76));
+  const pose = st.playing
+    ? dancePose(st.reducedMotion ? Math.floor(st.beatPos) : st.beatPos, {
+        ...(st.pose ? { pose: st.pose } : {}),
+        jumpBeat: !st.reducedMotion && st.energy > 0.72,
+      })
+    : { name: "bounce" as const, p: 0.5, s: 1, beat: 0 };
+
+  const pq = st.reducedMotion ? 0 : Math.min(0.999, Math.floor(pose.p * 8) / 8);
+  const sp = poseSpec(pose.name, pq, pose.s);
+  if (!st.reducedMotion && st.playing && !sp.air) {
+    if (pq < 0.125) {
+      sp.bw += 2;
+      sp.bh -= 2;
+    } else if (pq < 0.375) {
+      sp.bw -= 1;
+      sp.bh += 1;
+    }
+  }
+
+  const puppet = renderPuppet(sp, "#000000", true);
+  const dw = DU.W * scale;
+  const dh = DU.H * scale;
+  const x = Math.round((width - dw) * 0.5);
+  const y = Math.round(height - dh * 0.96);
+
+  ctx.drawImage(puppet, x, y, dw, dh);
+
+  // Compute exact ear & iPod hand coordinates in sprite canvas space
+  const g = danceGeom(sp);
+  const side = sp.face === "side";
+  const [earUnitX, earUnitY] = rot(g.cx + (side ? sp.fdir * 2 : 7.5), g.cy - 2, g.cx, g.cy, sp.tilt);
+  const hand = g.arms[1];
+  const ipodUnitX = hand ? hand.hx : g.cx + 10;
+  const ipodUnitY = hand ? hand.hy : g.cy + 4;
+
+  const earPxX = x + earUnitX * scale;
+  const earPxY = y + earUnitY * scale;
+  const ipodPxX = x + ipodUnitX * scale;
+  const ipodPxY = y + ipodUnitY * scale;
+
+  // White earbud dot
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(earPxX, earPxY, Math.max(2.5, scale * 1.15), 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pure white 1st-gen iPod in Clio's hand
+  ctx.save();
+  ctx.translate(ipodPxX, ipodPxY);
+  ctx.rotate(0.18 * Math.sin(st.beatPos * 0.5));
+  const pw = Math.max(8, scale * 4.4);
+  const ph = Math.max(13, scale * 7.0);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
+  if (st.monochrome) {
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = Math.max(1.2, scale * 0.45);
+    ctx.strokeRect(-pw / 2, -ph / 2, pw, ph);
+  }
+  ctx.fillStyle = "#141414";
+  ctx.fillRect(-pw * 0.34, -ph * 0.38, pw * 0.68, ph * 0.34);
+  ctx.beginPath();
+  ctx.arc(0, ph * 0.2, pw * 0.28, 0, Math.PI * 2);
+  ctx.strokeStyle = "#2b2b2b";
+  ctx.lineWidth = Math.max(1, scale * 0.35);
+  ctx.stroke();
+  ctx.restore();
+
+  return {
+    earX: earPxX / width - 0.5,
+    earY: 0.5 - earPxY / height,
+    ipodX: ipodPxX / width - 0.5,
+    ipodY: 0.5 - ipodPxY / height,
+  };
+}
+
 export function drawSilhouetteStage(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -309,4 +439,110 @@ export function drawSilhouetteStage(
   }
 
   ctx.drawImage(puppet, x, y, dw, dh);
+}
+
+/**
+ * Shared HiDPI Desktop Dancer renderer (used by AI System 6 desktop pet via dancer-engine.js).
+ * Ensures radial spotlight never clips at the 96x96 logical canvas edge.
+ */
+export function drawClioHiDPI(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  dpr: number,
+  beatPos: number,
+  energy: number,
+  fieldColor: string,
+  reducedMotion: boolean,
+  monochrome: boolean,
+): void {
+  const s = (size * dpr) / DU.W;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, size * dpr, size * dpr);
+  ctx.scale(s, s);
+
+  const pose = dancePose(reducedMotion ? Math.floor(beatPos) : beatPos, {
+    jumpBeat: !reducedMotion && energy > 0.72,
+  });
+  const pq = reducedMotion ? 0 : Math.min(0.999, Math.floor(pose.p * 8) / 8);
+  const sp = poseSpec(pose.name, pq, pose.s);
+  if (!reducedMotion && !sp.air) {
+    if (pq < 0.125) {
+      sp.bw += 2;
+      sp.bh -= 2;
+    } else if (pq < 0.375) {
+      sp.bw -= 1;
+      sp.bh += 1;
+    }
+  }
+
+  const g = danceGeom(sp);
+  const activeField = resolveVibrantAdField(fieldColor, beatPos);
+
+  // Soft atmospheric spotlight centered well inside the 96x96 box so alpha reaches 0 before edges
+  if (!monochrome) {
+    const glowR = 23;
+    const gx = g.cx;
+    const gy = Math.min(54, Math.max(38, g.cy - 4));
+    const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, glowR);
+    grad.addColorStop(0, activeField);
+    grad.addColorStop(0.28, activeField);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.save();
+    ctx.globalAlpha = 0.24 + Math.min(0.22, energy * 0.25);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(gx, gy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Ground shadow line
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.fillRect(DU.CX - 15, DU.GY, 30, 1.4);
+
+  // Crisp HiDPI black silhouette + cutout eyes
+  const puppet = renderPuppet(sp, "#000000", true);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(puppet, 0, 0, DU.W, DU.H);
+
+  // White earbuds, flowing white cord, and pure white 1st-gen iPod in hand
+  const side = sp.face === "side";
+  const [earX, earY] = rot(g.cx + (side ? sp.fdir * 2 : 7.5), g.cy - 2, g.cx, g.cy, sp.tilt);
+  const hand = g.arms[1];
+  const ipodX = hand ? hand.hx : g.cx + 10;
+  const ipodY = hand ? hand.hy : g.cy + 4;
+
+  ctx.save();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = monochrome ? 1.8 : 1.5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(earX, earY);
+  ctx.bezierCurveTo(earX + 8, earY + 8, ipodX + 8, ipodY + 10 + Math.sin(beatPos * Math.PI) * 3, ipodX, ipodY - 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(earX, earY, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.translate(ipodX, ipodY);
+  ctx.rotate(0.18 * Math.sin(beatPos * 0.5));
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(-3.5, -5.5, 7, 11);
+  if (monochrome) {
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(-3.5, -5.5, 7, 11);
+  }
+  ctx.fillStyle = "#1a1a1a";
+  ctx.fillRect(-2.3, -4.3, 4.6, 3.4);
+  ctx.beginPath();
+  ctx.arc(0, 2.2, 2.1, 0, Math.PI * 2);
+  ctx.strokeStyle = "#333333";
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
 }

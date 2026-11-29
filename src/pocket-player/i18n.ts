@@ -13,6 +13,8 @@ const STRINGS: Record<string, { en: string; zh: string }> = {
   menu_brick: { en: "Brick", zh: "Brick" },
   menu_settings: { en: "Settings", zh: "设置" },
   menu_now_playing: { en: "Now Playing", zh: "正在播放" },
+  menu_stage: { en: "Silhouette Stage", zh: "剪影舞台" },
+  menu_summon_dancer: { en: "Summon Dancer", zh: "归位桌宠" },
   menu_no_music: { en: "No Music", zh: "无音乐" },
   settings_clicker: { en: "Clicker", zh: "点按声" },
   settings_shuffle: { en: "Shuffle", zh: "随机播放" },

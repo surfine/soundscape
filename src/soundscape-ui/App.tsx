@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { detectLang, type Lang } from "../pocket-player/i18n.ts";
 import { type BeatTelemetry, Stage3D } from "./Stage3D.tsx";
 
@@ -47,13 +47,21 @@ interface MediaSnapshot {
   systemConnected?: boolean;
   canSaveMoment?: boolean;
   selectedSavedId?: string;
+  requestedTab?: string;
+  requestedTabSeq?: number;
   queue?: QueueTrack[];
   saved?: SavedMoment[];
 }
 
+interface AppearancePayload {
+  id?: string;
+  theme?: string;
+  oneBit?: boolean;
+}
+
 interface BridgeClient {
   standalone: boolean;
-  welcome: { language?: string; appearance?: { theme?: string } };
+  welcome: { language?: string; appearance?: AppearancePayload };
   call: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
   on: (event: string, fn: (data: unknown) => void) => () => void;
   ready: () => boolean;
@@ -108,8 +116,11 @@ function formatSec(sec: number): string {
 }
 
 export function SoundscapeApp() {
+  const isFrameless =
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("frameless") === "1";
   const [lang, setLang] = useState<Lang>("en");
-  const [theme, setTheme] = useState<string>("classic");
+  const [theme, setTheme] = useState<string>("system-6");
+  const [oneBit, setOneBit] = useState<boolean>(true);
   const [media, setMedia] = useState<MediaSnapshot>({ available: false, queue: [], saved: [] });
   const [tab, setTab] = useState<"queue" | "stage" | "style" | "saved">("queue");
   const [gamdlUrl, setGamdlUrl] = useState<string>("");
@@ -134,6 +145,8 @@ export function SoundscapeApp() {
     [bridgeRef],
   );
 
+  const latestBeatRef = useRef<BeatTelemetry | null>(null);
+
   useEffect(() => {
     let disposed = false;
     let unsubMedia: (() => void) | null = null;
@@ -146,6 +159,35 @@ export function SoundscapeApp() {
           connect: (opts: { appId: string; window: string; version: string }) => Promise<BridgeClient>;
         };
       };
+      if (isFrameless) {
+        const applySync = (
+          msg: {
+            type?: string;
+            media?: MediaSnapshot;
+            beat?: BeatTelemetry;
+            theme?: string;
+            oneBit?: boolean;
+            lang?: string;
+          } | null,
+        ) => {
+          if (msg?.type !== "ais6-frameless-sync") return;
+          if (msg.media) setMedia(msg.media);
+          if (msg.beat) latestBeatRef.current = msg.beat;
+          if (msg.theme) {
+            setTheme(msg.theme);
+            document.documentElement.dataset.theme = msg.theme;
+          }
+          if (typeof msg.oneBit === "boolean") setOneBit(msg.oneBit);
+          if (msg.lang) setLang(detectLang(msg.lang));
+        };
+        const onMessage = (e: MessageEvent) => applySync(e.data as Parameters<typeof applySync>[0]);
+        window.addEventListener("message", onMessage);
+        window.parent?.postMessage({ type: "ais6-frameless-ready" }, "*");
+        return () => {
+          disposed = true;
+          window.removeEventListener("message", onMessage);
+        };
+      }
       if (!w.AIS6Bridge) return;
       try {
         const bridge = await w.AIS6Bridge.connect({
@@ -155,15 +197,21 @@ export function SoundscapeApp() {
         });
         if (disposed) return;
         bridgeRef.current = bridge;
+        const applyAppearance = (app?: AppearancePayload | null) => {
+          const id = String(app?.id || app?.theme || "system-6");
+          const isMono = typeof app?.oneBit === "boolean" ? app.oneBit : id === "system-6" || id === "classic";
+          setTheme(id);
+          setOneBit(isMono);
+          document.documentElement.dataset.theme = id;
+        };
         setLang(detectLang(bridge.welcome.language));
-        setTheme(String(bridge.welcome.appearance?.theme || "classic"));
+        applyAppearance(bridge.welcome.appearance);
         unsubLang = bridge.on("language.changed", (d) => {
           const l = (d as { language?: string } | null)?.language;
           if (l) setLang(detectLang(l));
         });
         unsubApp = bridge.on("appearance.changed", (d) => {
-          const th = (d as { theme?: string } | null)?.theme;
-          if (th) setTheme(String(th));
+          applyAppearance(d as AppearancePayload | null);
         });
         unsubMedia = bridge.on("media.changed", (d) => {
           if (d && typeof d === "object") setMedia(d as MediaSnapshot);
@@ -186,6 +234,15 @@ export function SoundscapeApp() {
       unsubApp?.();
     };
   }, [bridgeRef]);
+
+  const lastTabSeqRef = useRef<number>(0);
+  useEffect(() => {
+    const seq = Number(media.requestedTabSeq) || 0;
+    if (seq > lastTabSeqRef.current && media.requestedTab === "stage") {
+      lastTabSeqRef.current = seq;
+      setTab("stage");
+    }
+  }, [media.requestedTab, media.requestedTabSeq]);
 
   const playing = Boolean(media.playing || media.isPlaying);
   useEffect(() => {
@@ -220,6 +277,7 @@ export function SoundscapeApp() {
   }, [lang, sendCommand]);
 
   const pollBeat = useCallback(async (): Promise<BeatTelemetry | null> => {
+    if (isFrameless) return latestBeatRef.current;
     const bridge = bridgeRef.current;
     if (!bridge || bridge.standalone) return null;
     try {
@@ -246,6 +304,29 @@ export function SoundscapeApp() {
           : media.source === "ipod-ads"
             ? label("source_ipod_ads", lang)
             : label("no_source", lang);
+
+  if (isFrameless) {
+    return (
+      <div
+        class="ss-app is-frameless"
+        data-theme={theme}
+        style={{ "--ss-tint": media.color || "rgb(172 170 162)" } as Record<string, string>}
+      >
+        <Stage3D
+          lang={lang}
+          playing={playing}
+          fieldColor={media.color || "rgb(172 170 162)"}
+          monochrome={oneBit}
+          trackTitle={media.title || media.currentTitle || label("no_source", lang)}
+          trackArtist={[media.artist, media.album].filter(Boolean).join(" — ")}
+          frameless
+          onPollBeat={pollBeat}
+          onOpenPocketPlayer={() => {}}
+          onSummonDancer={() => {}}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -461,8 +542,20 @@ export function SoundscapeApp() {
             lang={lang}
             playing={playing}
             fieldColor={media.color || "rgb(172 170 162)"}
-            monochrome={theme === "classic"}
+            monochrome={oneBit}
+            trackTitle={media.title || media.currentTitle || label("no_source", lang)}
+            trackArtist={[media.artist, media.album].filter(Boolean).join(" — ")}
             onPollBeat={pollBeat}
+            onOpenPocketPlayer={() => {
+              const bridge = bridgeRef.current;
+              if (bridge && !bridge.standalone) {
+                void bridge.call("window.open", { window: "pocketPlayer" }).catch(() => {
+                  void sendCommand("open-pocket-player");
+                });
+              }
+            }}
+            onSummonDancer={() => void sendCommand("summon-dancer")}
+            onToggleFrameless={() => void sendCommand("toggle-floating-stage")}
           />
         ) : tab === "style" ? (
           <div class="ss-style-view">

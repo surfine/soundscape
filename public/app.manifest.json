@@ -16,7 +16,7 @@
         "width": "248px",
         "height": "424px"
       },
-      "capabilities": ["state", "appearance", "media", "snapshot"],
+      "capabilities": ["state", "appearance", "media", "snapshot", "windows"],
       "menus": []
     },
     {
@@ -31,7 +31,7 @@
         "width": "540px",
         "height": "580px"
       },
-      "capabilities": ["state", "appearance", "media", "snapshot"],
+      "capabilities": ["state", "appearance", "media", "snapshot", "windows"],
       "menus": [
         {
           "id": "file",
