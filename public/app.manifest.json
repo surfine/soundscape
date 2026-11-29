@@ -1,0 +1,65 @@
+{
+  "id": "soundscape",
+  "version": "1.1.0",
+  "protocol": 1,
+  "kit": ">=1 <2",
+  "windows": [
+    {
+      "window": "pocketPlayer",
+      "app": "pocketPlayer",
+      "entry": "index.html",
+      "titleKey": "pocket_player_label",
+      "windowClass": "pocket-player-window extracted-app-window",
+      "paneClass": "pocket-player-pane",
+      "frameClass": "pocket-player-frame",
+      "size": {
+        "width": "248px",
+        "height": "424px"
+      },
+      "capabilities": ["state", "appearance", "media", "snapshot"],
+      "menus": []
+    },
+    {
+      "window": "soundscape",
+      "app": "soundscape",
+      "entry": "soundscape.html",
+      "titleKey": "soundscape_label",
+      "windowClass": "soundscape-window extracted-app-window",
+      "paneClass": "soundscape-pane",
+      "frameClass": "soundscape-frame",
+      "size": {
+        "width": "540px",
+        "height": "580px"
+      },
+      "capabilities": ["state", "appearance", "media", "snapshot"],
+      "menus": [
+        {
+          "id": "file",
+          "labelKey": "menu_file",
+          "items": [
+            {
+              "type": "item",
+              "action": "soundscape-choose-local",
+              "labelKey": "soundscape_choose_local"
+            },
+            {
+              "type": "item",
+              "action": "soundscape-save-moment",
+              "labelKey": "soundscape_save_moment"
+            },
+            {
+              "type": "separator"
+            },
+            {
+              "type": "item",
+              "action": "close-active-window",
+              "labelKey": "close",
+              "shortcutId": "close-window",
+              "conditionId": "close-active-window"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

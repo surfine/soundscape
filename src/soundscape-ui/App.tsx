@@ -1,0 +1,553 @@
+import { useCallback, useEffect, useState } from "preact/hooks";
+import { detectLang, type Lang } from "../pocket-player/i18n.ts";
+import { type BeatTelemetry, Stage3D } from "./Stage3D.tsx";
+
+interface QueueTrack {
+  id: string;
+  title: string;
+  current?: boolean;
+}
+
+interface SavedMoment {
+  id: string;
+  name: string;
+  sentence: string;
+  source: string;
+  createdAt: string;
+  count: number;
+}
+
+interface SoundscapeStyle {
+  preset: string;
+  x: number;
+  y: number;
+  intensity: number;
+}
+
+interface MediaSnapshot {
+  available?: boolean;
+  source?: string;
+  playing?: boolean;
+  isPlaying?: boolean;
+  title?: string;
+  currentTitle?: string;
+  artist?: string;
+  album?: string;
+  artwork?: string;
+  currentIndex?: number;
+  position?: number;
+  duration?: number;
+  volume?: number;
+  muted?: boolean;
+  shuffle?: boolean;
+  repeat?: string;
+  color?: string;
+  style?: SoundscapeStyle;
+  styleLabel?: string;
+  systemConnected?: boolean;
+  canSaveMoment?: boolean;
+  selectedSavedId?: string;
+  queue?: QueueTrack[];
+  saved?: SavedMoment[];
+}
+
+interface BridgeClient {
+  standalone: boolean;
+  welcome: { language?: string; appearance?: { theme?: string } };
+  call: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+  on: (event: string, fn: (data: unknown) => void) => () => void;
+  ready: () => boolean;
+}
+
+const PRESETS = [
+  { id: "standard", en: "Standard", zh: "标准" },
+  { id: "warm", en: "Warm", zh: "暖调" },
+  { id: "clear", en: "Clear", zh: "清澈" },
+  { id: "night", en: "Night", zh: "夜色" },
+  { id: "haze", en: "Haze", zh: "薄雾" },
+  { id: "luminous", en: "Luminous", zh: "微光" },
+] as const;
+
+const COPY: Record<string, { en: string; zh: string }> = {
+  ready: { en: "Ready to listen.", zh: "准备就绪。" },
+  no_source: { en: "No source", zh: "未连接音源" },
+  source_system: { en: "Music on This Mac", zh: "Mac 上的「音乐」" },
+  source_local: { en: "Local Audio", zh: "本地音频" },
+  source_gamdl: { en: "Apple Music", zh: "Apple Music" },
+  source_ipod_ads: { en: "iPod Ad Playlist", zh: "iPod 广告歌单" },
+  up_next: { en: "Up Next", zh: "接下来" },
+  stage: { en: "Stage", zh: "舞台" },
+  style: { en: "Style", zh: "风格" },
+  saved: { en: "Saved", zh: "已存此刻" },
+  connect_mac: { en: "Use Music on This Mac", zh: "连接 Mac 上的「音乐」" },
+  open_music: { en: "Open Music", zh: "打开「音乐」" },
+  choose_local: { en: "Choose Music", zh: "选择本地音乐" },
+  ipod_ads: { en: "iPod Ad Playlist", zh: "iPod 广告歌单" },
+  gamdl_placeholder: { en: "https://music.apple.com/...", zh: "https://music.apple.com/..." },
+  gamdl_fetch: { en: "Fetch", zh: "获取" },
+  clear_queue: { en: "Clear Queue", zh: "清空队列" },
+  save_moment: { en: "Save This Moment", zh: "保存这一刻" },
+  reset: { en: "Reset", zh: "重置" },
+  restore: { en: "Restore", zh: "恢复" },
+  delete: { en: "Delete", zh: "删除" },
+  empty_queue: { en: "Choose a source above to start listening.", zh: "从上方选择音源开始聆听。" },
+  empty_saved: { en: "No saved moments yet.", zh: "还没有保存的时刻。" },
+};
+
+function label(key: string, lang: Lang): string {
+  const row = COPY[key];
+  if (!row) return key;
+  return lang === "zh" ? row.zh : row.en;
+}
+
+function formatSec(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${r < 10 ? "0" : ""}${r}`;
+}
+
+export function SoundscapeApp() {
+  const [lang, setLang] = useState<Lang>("en");
+  const [theme, setTheme] = useState<string>("classic");
+  const [media, setMedia] = useState<MediaSnapshot>({ available: false, queue: [], saved: [] });
+  const [tab, setTab] = useState<"queue" | "stage" | "style" | "saved">("queue");
+  const [gamdlUrl, setGamdlUrl] = useState<string>("");
+  const [busyText, setBusyText] = useState<string>("");
+  const bridgeRef = useRefState<BridgeClient | null>(null);
+
+  const sendCommand = useCallback(
+    async (action: string, params: Record<string, unknown> = {}) => {
+      const bridge = bridgeRef.current;
+      if (!bridge || bridge.standalone) return false;
+      try {
+        const res = (await bridge.call("media.command", { action, ...params })) as {
+          ok?: boolean;
+          snapshot?: MediaSnapshot;
+        } | null;
+        if (res?.snapshot) setMedia(res.snapshot);
+        return res?.ok !== false;
+      } catch {
+        return false;
+      }
+    },
+    [bridgeRef],
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    let unsubMedia: (() => void) | null = null;
+    let unsubLang: (() => void) | null = null;
+    let unsubApp: (() => void) | null = null;
+
+    async function init() {
+      const w = window as unknown as {
+        AIS6Bridge?: {
+          connect: (opts: { appId: string; window: string; version: string }) => Promise<BridgeClient>;
+        };
+      };
+      if (!w.AIS6Bridge) return;
+      try {
+        const bridge = await w.AIS6Bridge.connect({
+          appId: "soundscape",
+          window: "soundscape",
+          version: "1.1.0",
+        });
+        if (disposed) return;
+        bridgeRef.current = bridge;
+        setLang(detectLang(bridge.welcome.language));
+        setTheme(String(bridge.welcome.appearance?.theme || "classic"));
+        unsubLang = bridge.on("language.changed", (d) => {
+          const l = (d as { language?: string } | null)?.language;
+          if (l) setLang(detectLang(l));
+        });
+        unsubApp = bridge.on("appearance.changed", (d) => {
+          const th = (d as { theme?: string } | null)?.theme;
+          if (th) setTheme(String(th));
+        });
+        unsubMedia = bridge.on("media.changed", (d) => {
+          if (d && typeof d === "object") setMedia(d as MediaSnapshot);
+        });
+        bridge.ready();
+        if (!bridge.standalone) {
+          const snap = (await bridge.call("media.snapshot")) as MediaSnapshot | null;
+          if (!disposed && snap) setMedia(snap);
+        }
+      } catch {
+        /* standalone fallback */
+      }
+    }
+    void init();
+
+    return () => {
+      disposed = true;
+      unsubMedia?.();
+      unsubLang?.();
+      unsubApp?.();
+    };
+  }, [bridgeRef]);
+
+  const playing = Boolean(media.playing || media.isPlaying);
+  useEffect(() => {
+    if (!playing) return;
+    const bridge = bridgeRef.current;
+    if (!bridge || bridge.standalone) return;
+    const id = window.setInterval(() => {
+      void bridge
+        .call("media.snapshot")
+        .then((snap) => {
+          if (snap && typeof snap === "object") setMedia(snap as MediaSnapshot);
+        })
+        .catch(() => {});
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [playing, bridgeRef]);
+
+  const loadIpodAds = useCallback(async () => {
+    const sf = lang === "zh" ? "cn" : "us";
+    setBusyText(lang === "zh" ? "正在载入 iPod 广告歌单..." : "Loading iPod Ad Playlist...");
+    try {
+      const res = await fetch(`./ipod-ads/${sf}.json`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { songs?: Array<Record<string, unknown>> };
+      const tracks = Array.isArray(data.songs) ? data.songs.slice(0, 120) : [];
+      if (tracks.length) {
+        await sendCommand("play-ipod-ad-tracks", { tracks, startIndex: 0 });
+      }
+    } finally {
+      setBusyText("");
+    }
+  }, [lang, sendCommand]);
+
+  const pollBeat = useCallback(async (): Promise<BeatTelemetry | null> => {
+    const bridge = bridgeRef.current;
+    if (!bridge || bridge.standalone) return null;
+    try {
+      const res = await bridge.call("media.beat");
+      return (res as BeatTelemetry | null) || null;
+    } catch {
+      return null;
+    }
+  }, [bridgeRef]);
+
+  const pos = Number(media.position) || 0;
+  const dur = Number(media.duration) || 0;
+  const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
+  const volLevel = media.muted ? 0 : Math.round(((Number(media.volume) || 0) / 100) * 7);
+  const queue = media.queue || [];
+  const saved = media.saved || [];
+  const sourceText =
+    media.source === "system"
+      ? label("source_system", lang)
+      : media.source === "local"
+        ? label("source_local", lang)
+        : media.source === "gamdl"
+          ? label("source_gamdl", lang)
+          : media.source === "ipod-ads"
+            ? label("source_ipod_ads", lang)
+            : label("no_source", lang);
+
+  return (
+    <div
+      class="ss-shell"
+      data-theme={theme}
+      style={{ "--ss-tint": media.color || "rgb(172 170 162)" } as Record<string, string>}
+    >
+      <header class="ss-status">
+        <span>{busyText || label("ready", lang)}</span>
+        <span class="ss-source-pill">{sourceText}</span>
+      </header>
+
+      <section class="ss-player">
+        <div class="ss-track-row">
+          <div class="ss-swatch" style={{ background: media.color || "rgb(172 170 162)" }} />
+          <div class="ss-meta">
+            <div class="ss-title">{media.title || media.currentTitle || label("no_source", lang)}</div>
+            <div class="ss-artist">{[media.artist, media.album].filter(Boolean).join(" — ") || "Soundscape"}</div>
+          </div>
+          <span class="ss-time">
+            {formatSec(pos)} / {formatSec(dur)}
+          </span>
+        </div>
+
+        <div
+          class="ss-progress"
+          role="slider"
+          aria-label="Position"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(dur)}
+          aria-valuenow={Math.round(pos)}
+          tabIndex={0}
+          onClick={(e: MouseEvent) => {
+            if (!dur) return;
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+            void sendCommand("seek", { position: ratio * dur });
+          }}
+          onKeyDown={(e: KeyboardEvent) => {
+            if (!dur) return;
+            if (e.key === "ArrowLeft") void sendCommand("seek", { position: Math.max(0, pos - 5) });
+            else if (e.key === "ArrowRight") void sendCommand("seek", { position: Math.min(dur, pos + 5) });
+          }}
+        >
+          <div class="ss-progress-fill" style={{ width: `${pct}%` }} />
+        </div>
+
+        <div class="ss-controls">
+          <div class="ss-transport">
+            <button
+              type="button"
+              class={`ss-btn ${media.shuffle ? "is-active" : ""}`}
+              onClick={() => void sendCommand("shuffle")}
+            >
+              ⇄
+            </button>
+            <button type="button" class="ss-btn" onClick={() => void sendCommand("previous")}>
+              ⏮
+            </button>
+            <button type="button" class="ss-btn ss-play" onClick={() => void sendCommand("toggle-play")}>
+              {playing ? "❚❚" : "▶"}
+            </button>
+            <button type="button" class="ss-btn" onClick={() => void sendCommand("next")}>
+              ⏭
+            </button>
+            <button
+              type="button"
+              class={`ss-btn ${media.repeat && media.repeat !== "off" ? "is-active" : ""}`}
+              onClick={() => void sendCommand("repeat")}
+            >
+              ↻{media.repeat === "one" ? "1" : ""}
+            </button>
+          </div>
+
+          <div class="ss-volume">
+            <button type="button" class="ss-btn" onClick={() => void sendCommand("toggle-mute")}>
+              {media.muted || volLevel === 0 ? "🔇" : "🔊"}
+            </button>
+            <div class="ss-vol-segs">
+              {[1, 2, 3, 4, 5, 6, 7].map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  aria-label={`Volume ${lvl}`}
+                  class={`ss-seg ${volLevel >= lvl ? "is-on" : ""}`}
+                  onClick={() => void sendCommand("set-volume", { level: lvl })}
+                />
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="ss-btn"
+            disabled={!media.canSaveMoment}
+            onClick={() => void sendCommand("save-moment")}
+          >
+            {label("save_moment", lang)}
+          </button>
+        </div>
+      </section>
+
+      <div class="ss-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "queue"}
+          class={tab === "queue" ? "is-active" : ""}
+          onClick={() => setTab("queue")}
+        >
+          {label("up_next", lang)} ({queue.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "stage"}
+          class={tab === "stage" ? "is-active" : ""}
+          onClick={() => setTab("stage")}
+        >
+          {label("stage", lang)}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "style"}
+          class={tab === "style" ? "is-active" : ""}
+          onClick={() => setTab("style")}
+        >
+          {label("style", lang)}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "saved"}
+          class={tab === "saved" ? "is-active" : ""}
+          onClick={() => setTab("saved")}
+        >
+          {label("saved", lang)} ({saved.length})
+        </button>
+      </div>
+
+      <section class="ss-panel">
+        {tab === "queue" ? (
+          <div class="ss-queue-view">
+            <div class="ss-sources">
+              <button type="button" class="ss-btn" onClick={() => void sendCommand("connect-system")}>
+                {label("connect_mac", lang)}
+              </button>
+              <button type="button" class="ss-btn" onClick={() => void sendCommand("open-music-app")}>
+                {label("open_music", lang)}
+              </button>
+              <button type="button" class="ss-btn" onClick={() => void sendCommand("choose-local")}>
+                {label("choose_local", lang)}
+              </button>
+              <button type="button" class="ss-btn" onClick={() => void loadIpodAds()}>
+                {label("ipod_ads", lang)}
+              </button>
+            </div>
+
+            <form
+              class="ss-gamdl-form"
+              onSubmit={(e: Event) => {
+                e.preventDefault();
+                if (!gamdlUrl.trim()) return;
+                void sendCommand("gamdl-download", { url: gamdlUrl.trim() });
+              }}
+            >
+              <input
+                type="url"
+                value={gamdlUrl}
+                placeholder={label("gamdl_placeholder", lang)}
+                onInput={(e: Event) => setGamdlUrl((e.currentTarget as HTMLInputElement).value)}
+              />
+              <button type="submit" class="ss-btn">
+                {label("gamdl_fetch", lang)}
+              </button>
+              {queue.length > 0 ? (
+                <button type="button" class="ss-btn" onClick={() => void sendCommand("clear-queue")}>
+                  {label("clear_queue", lang)}
+                </button>
+              ) : null}
+            </form>
+
+            <div class="ss-list">
+              {queue.length === 0 ? (
+                <p class="ss-empty">{label("empty_queue", lang)}</p>
+              ) : (
+                queue.map((item, idx) => (
+                  <div key={`${item.id}-${idx}`} class={`ss-row ${item.current ? "is-current" : ""}`}>
+                    <button
+                      type="button"
+                      class="ss-row-play"
+                      onClick={() => void sendCommand("play-index", { index: idx })}
+                    >
+                      <span class="ss-idx">{String(idx + 1).padStart(2, "0")}</span>
+                      <span class="ss-row-title">{item.title}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="ss-row-del"
+                      aria-label="Remove"
+                      onClick={() => void sendCommand("remove-queue-item", { index: idx })}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        ) : tab === "stage" ? (
+          <Stage3D
+            lang={lang}
+            playing={playing}
+            fieldColor={media.color || "rgb(172 170 162)"}
+            monochrome={theme === "classic"}
+            onPollBeat={pollBeat}
+          />
+        ) : tab === "style" ? (
+          <div class="ss-style-view">
+            <div class="ss-presets">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  class={`ss-btn ${media.style?.preset === p.id ? "is-active" : ""}`}
+                  onClick={() => void sendCommand("set-style", { preset: p.id })}
+                >
+                  {lang === "zh" ? p.zh : p.en}
+                </button>
+              ))}
+              <button type="button" class="ss-btn" onClick={() => void sendCommand("reset-style")}>
+                {label("reset", lang)}
+              </button>
+            </div>
+            <div
+              class="ss-field"
+              role="slider"
+              aria-label="Sensory Color Field"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(media.style?.x ?? 50)}
+              tabIndex={0}
+              onClick={(e: MouseEvent) => {
+                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                const x = Math.round(Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)));
+                const y = Math.round(Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)));
+                void sendCommand("set-style", { x, y });
+              }}
+              onKeyDown={(e: KeyboardEvent) => {
+                const curX = media.style?.x ?? 50;
+                const curY = media.style?.y ?? 50;
+                if (e.key === "ArrowLeft") void sendCommand("set-style", { x: Math.max(0, curX - 10), y: curY });
+                else if (e.key === "ArrowRight")
+                  void sendCommand("set-style", { x: Math.min(100, curX + 10), y: curY });
+                else if (e.key === "ArrowUp") void sendCommand("set-style", { x: curX, y: Math.max(0, curY - 10) });
+                else if (e.key === "ArrowDown") void sendCommand("set-style", { x: curX, y: Math.min(100, curY + 10) });
+              }}
+            >
+              <div
+                class="ss-field-cursor"
+                style={{
+                  left: `${media.style?.x ?? 50}%`,
+                  top: `${media.style?.y ?? 50}%`,
+                }}
+              />
+            </div>
+            <div class="ss-style-label">{media.styleLabel || ""}</div>
+          </div>
+        ) : (
+          <div class="ss-list">
+            {saved.length === 0 ? (
+              <p class="ss-empty">{label("empty_saved", lang)}</p>
+            ) : (
+              saved.map((m) => (
+                <div key={m.id} class="ss-row">
+                  <button
+                    type="button"
+                    class="ss-row-play"
+                    onClick={() => void sendCommand("restore-moment", { id: m.id })}
+                  >
+                    <span class="ss-row-title">{m.name}</span>
+                    <span class="ss-row-sub">{m.count}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="ss-row-del"
+                    onClick={() => void sendCommand("delete-moment", { id: m.id })}
+                  >
+                    {label("delete", lang)}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function useRefState<T>(initial: T): { current: T } {
+  const [box] = useState(() => ({ current: initial }));
+  return box;
+}
