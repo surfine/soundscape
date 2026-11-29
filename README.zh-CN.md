@@ -4,6 +4,10 @@
 
 AI System 6 的音乐引擎、第一代随身听桌面附件与 3D 剪影舞台应用组。Soundscape 负责唯一曲库、7×7 感官色场与 `AnalyserNode` 节拍时钟；随身听以 1:1 第一代滚轮形态控制同一套播放状态；剪影舞者则同步舞动在 3D 舞台与桌面上。
 
+在 AI System 6 桌面里实际运行时截取，左为 Classic，右为 Aqua。
+
+<p><img src="screenshots/soundscape-classic.png" width="49%" alt="Soundscape · Classic"> <img src="screenshots/soundscape-aqua.png" width="49%" alt="Soundscape · Aqua"></p>
+
 - **四音源播放**：本机「音乐」App、本地音频文件、Apple Music 链接，以及 172 区 iPod 广告歌单。
 - **随身听 DA**：1:1 第一代 iPod 外观、按角度步进的点击轮盘状态机（`wheel.ts`）、单色 LCD 菜单、正在播放、设置与 Brick 小游戏（`brick.tsx`）。
 - **3D 剪影舞台**：基于 Three.js 的哑光墨黑低多边形 Clio（`Stage3D.tsx`），手持纯白 iPod 与随拍摆动的耳机线，带真实地面投影、节拍切镜与平滑 / 16 位 / 8 位三档滤镜，并支持无边框悬浮模式（`?frameless=1`）。

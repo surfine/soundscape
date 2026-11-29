@@ -4,6 +4,10 @@
 
 The music engine, 1st-generation Pocket Player Desk Accessory, and 3D Silhouette Stage for AI System 6. Soundscape owns the queue, the 7×7 sensory color field, and the `AnalyserNode` beat clock; Pocket Player controls the same library through a 1:1 1st-generation click-wheel shell, and the silhouette dancer moves across both the 3D stage and the desktop.
 
+Captured running inside the AI System 6 desk: Classic on the left, Aqua on the right.
+
+<p><img src="screenshots/soundscape-classic.png" width="49%" alt="Soundscape · Classic"> <img src="screenshots/soundscape-aqua.png" width="49%" alt="Soundscape · Aqua"></p>
+
 - **Four sources**: Music on This Mac, local audio files, Apple Music links, and the 172-region iPod Ad Playlist.
 - **Pocket Player DA**: 1:1 1st-generation iPod appearance with a degree-accurate click wheel (`wheel.ts`), monochrome LCD menus, Now Playing, Settings, and Brick (`brick.tsx`).
 - **3D Silhouette Stage**: Matte-obsidian low-poly Clio in Three.js (`Stage3D.tsx`) holding a white iPod with a trailing cord, grounded shadows, beat-driven camera cuts, and Smooth / 16-bit / 8-bit filters. Also supports a frameless floating mode (`?frameless=1`).
