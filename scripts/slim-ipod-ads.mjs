@@ -1,8 +1,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const DEFAULT_MIRROR = "/Volumes/TiPlus 7100/pocket-player-studio/mirror/includes/ipod/data";
-const mirrorDir = resolve(process.env.IPOD_MIRROR_DIR || DEFAULT_MIRROR);
+const rawMirrorDir = process.env.IPOD_MIRROR_DIR;
+if (!rawMirrorDir) {
+  console.error("Set IPOD_MIRROR_DIR to your local iPod catalog mirror directory.");
+  process.exit(1);
+}
+const mirrorDir = resolve(rawMirrorDir);
 const outDir = resolve(import.meta.dirname, "..", "public", "ipod-ads");
 
 if (!existsSync(mirrorDir)) {
