@@ -52,6 +52,8 @@ interface MediaSnapshot {
   styleLabel?: string;
   systemConnected?: boolean;
   canSaveMoment?: boolean;
+  /** The player has something to play (a queue, or Music connected). */
+  hasQueue?: boolean;
   selectedSavedId?: string;
   requestedTab?: string;
   requestedTabSeq?: number;
@@ -130,6 +132,7 @@ const COPY: Record<string, { en: string; zh: string }> = {
   warm: { en: "Warm", zh: "暖" },
   enter_scene: { en: "Enter Scene", zh: "入景" },
   // A grey key says why it is grey.
+  empty_queue_reason: { en: "Choose music to begin.", zh: "选择音乐就能开始。" },
   save_disabled: { en: "Play a track first, then save this moment.", zh: "先播放一首歌，再保存此刻。" },
   rename: { en: "Rename", zh: "改名" },
   rename_done: { en: "Done", zh: "完成" },
@@ -346,6 +349,8 @@ export function SoundscapeApp() {
   const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
   const volLevel = media.muted ? 0 : Math.round(((Number(media.volume) || 0) / 100) * 7);
   const muted = Boolean(media.muted) || volLevel === 0;
+  // Older players do not send hasQueue: keep the keys live for them.
+  const idle = media.hasQueue === false;
   const sceneIntensity = Number(media.style?.intensity) || 0;
   const sceneLevel = Math.round((sceneIntensity / 100) * 7);
   const repeatKey = media.repeat === "one" ? "repeat_one" : media.repeat === "all" ? "repeat_all" : "repeat_off";
@@ -454,7 +459,9 @@ export function SoundscapeApp() {
               type="button"
               class="ss-btn"
               aria-label={label("previous_track", lang)}
-              title={label("previous_track", lang)}
+              title={idle ? label("empty_queue_reason", lang) : label("previous_track", lang)}
+              disabled={idle}
+              aria-describedby={idle ? "ss-transport-reason" : undefined}
               onClick={() => void sendCommand("previous")}
             >
               <Icon id="previousTrack" />
@@ -463,7 +470,9 @@ export function SoundscapeApp() {
               type="button"
               class="ss-btn ss-play"
               aria-label={label(playing ? "pause" : "play", lang)}
-              title={label(playing ? "pause" : "play", lang)}
+              title={idle ? label("empty_queue_reason", lang) : label(playing ? "pause" : "play", lang)}
+              disabled={idle}
+              aria-describedby={idle ? "ss-transport-reason" : undefined}
               onClick={() => void sendCommand("toggle-play")}
             >
               <Icon id={playing ? "pause" : "play"} />
@@ -472,7 +481,9 @@ export function SoundscapeApp() {
               type="button"
               class="ss-btn"
               aria-label={label("next_track", lang)}
-              title={label("next_track", lang)}
+              title={idle ? label("empty_queue_reason", lang) : label("next_track", lang)}
+              disabled={idle}
+              aria-describedby={idle ? "ss-transport-reason" : undefined}
               onClick={() => void sendCommand("next")}
             >
               <Icon id="nextTrack" />
@@ -494,6 +505,11 @@ export function SoundscapeApp() {
             </button>
           </div>
 
+          {idle ? (
+            <span id="ss-transport-reason" class="ss-hint">
+              {label("empty_queue_reason", lang)}
+            </span>
+          ) : null}
           <div class="ss-volume">
             <button
               type="button"
