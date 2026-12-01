@@ -141,11 +141,13 @@ const COPY: Record<string, { en: string; zh: string }> = {
   recover_system: { en: "Find It in Music", zh: "在「音乐」里找回" },
   recover_local: { en: "Choose the Files Again", zh: "重新选择文件" },
   recover_gamdl: { en: "Fetch the Link Again", zh: "重新获取链接" },
+  recover_ipod_ads: { en: "Load the iPod Ad Playlist", zh: "重新载入 iPod 广告歌单" },
 };
 
 function recoverKey(source: string): string {
   if (source === "system") return "recover_system";
   if (source === "gamdl") return "recover_gamdl";
+  if (source === "ipod-ads") return "recover_ipod_ads";
   return "recover_local";
 }
 
