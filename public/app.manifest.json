@@ -16,7 +16,13 @@
         "width": "248px",
         "height": "424px"
       },
-      "capabilities": ["state", "appearance", "media", "snapshot", "windows"],
+      "capabilities": [
+        "state",
+        "appearance",
+        "media",
+        "snapshot",
+        "windows"
+      ],
       "menus": []
     },
     {
@@ -31,7 +37,13 @@
         "width": "540px",
         "height": "580px"
       },
-      "capabilities": ["state", "appearance", "media", "snapshot", "windows"],
+      "capabilities": [
+        "state",
+        "appearance",
+        "media",
+        "snapshot",
+        "windows"
+      ],
       "menus": [
         {
           "id": "file",
@@ -61,5 +73,23 @@
         }
       ]
     }
-  ]
+  ],
+  "strings": {
+    "en": {
+      "pocket_player_label": "Pocket Player",
+      "soundscape_label": "Soundscape",
+      "menu_file": "File",
+      "soundscape_choose_local": "Choose Music",
+      "soundscape_save_moment": "Save This Moment",
+      "close": "Close"
+    },
+    "zh": {
+      "pocket_player_label": "随身听",
+      "soundscape_label": "创作声景",
+      "menu_file": "文件",
+      "soundscape_choose_local": "选择音乐",
+      "soundscape_save_moment": "保存此刻",
+      "close": "关闭"
+    }
+  }
 }

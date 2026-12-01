@@ -150,6 +150,52 @@ body,
   cursor: default;
 }
 
+/* Drawn 1-bit transport keys: the icon inherits the key's ink. */
+.ss-btn:has(> .ss-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.ss-icon {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.ss-badge {
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* Save This Moment is the deck's primary action. */
+.ss-primary {
+  border-width: 2px;
+  font-weight: 600;
+}
+
+/* Why a grey key is grey, said beside it. */
+.ss-hint {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.ss-rename {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+
+.ss-rename input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+}
+
+.ss-row.is-unavailable .ss-row-sub {
+  font-style: italic;
+}
+
 .ss-tabs {
   display: flex;
   gap: 4px;

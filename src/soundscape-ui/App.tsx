@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { detectLang, type Lang } from "../pocket-player/i18n.ts";
+import { Icon } from "./icons.tsx";
 import { type BeatTelemetry, Stage3D } from "./Stage3D.tsx";
 
 interface QueueTrack {
@@ -15,6 +16,8 @@ interface SavedMoment {
   source: string;
   createdAt: string;
   count: number;
+  /** The moment's source is gone (a local file after reload, a download without its ref). */
+  unavailable?: boolean;
 }
 
 interface SoundscapeStyle {
@@ -95,13 +98,43 @@ const COPY: Record<string, { en: string; zh: string }> = {
   gamdl_placeholder: { en: "https://music.apple.com/...", zh: "https://music.apple.com/..." },
   gamdl_fetch: { en: "Fetch", zh: "获取" },
   clear_queue: { en: "Clear Queue", zh: "清空队列" },
-  save_moment: { en: "Save This Moment", zh: "保存这一刻" },
+  save_moment: { en: "Save This Moment", zh: "保存此刻" },
   reset: { en: "Reset", zh: "重置" },
   restore: { en: "Restore", zh: "恢复" },
   delete: { en: "Delete", zh: "删除" },
   empty_queue: { en: "Choose a source above to start listening.", zh: "从上方选择音源开始聆听。" },
   empty_saved: { en: "No saved moments yet.", zh: "还没有保存的时刻。" },
+  // Icon-only keys name themselves: desk Balloon Help does not reach into a frame.
+  shuffle: { en: "Shuffle", zh: "随机播放" },
+  previous_track: { en: "Previous Track", zh: "上一首" },
+  play: { en: "Play", zh: "播放" },
+  pause: { en: "Pause", zh: "暂停" },
+  next_track: { en: "Next Track", zh: "下一首" },
+  repeat_off: { en: "Repeat off", zh: "不重复" },
+  repeat_all: { en: "Repeat all", zh: "全部重复" },
+  repeat_one: { en: "Repeat one", zh: "单曲重复" },
+  mute: { en: "Mute", zh: "静音" },
+  unmute: { en: "Unmute", zh: "取消静音" },
+  position: { en: "Position", zh: "播放位置" },
+  volume: { en: "Volume", zh: "音量" },
+  remove: { en: "Remove", zh: "移除" },
+  field: { en: "Sensory Color Field", zh: "感官色场" },
+  // A grey key says why it is grey.
+  save_disabled: { en: "Play a track first, then save this moment.", zh: "先播放一首歌，再保存此刻。" },
+  rename: { en: "Rename", zh: "改名" },
+  rename_done: { en: "Done", zh: "完成" },
+  moment_name: { en: "Moment name", zh: "时刻名称" },
+  unavailable: { en: "Its music is not here any more.", zh: "这一刻的音乐已经不在这里了。" },
+  recover_system: { en: "Find It in Music", zh: "在「音乐」里找回" },
+  recover_local: { en: "Choose the Files Again", zh: "重新选择文件" },
+  recover_gamdl: { en: "Fetch the Link Again", zh: "重新获取链接" },
 };
+
+function recoverKey(source: string): string {
+  if (source === "system") return "recover_system";
+  if (source === "gamdl") return "recover_gamdl";
+  return "recover_local";
+}
 
 function label(key: string, lang: Lang): string {
   const row = COPY[key];
@@ -126,6 +159,7 @@ export function SoundscapeApp() {
   const [tab, setTab] = useState<"queue" | "stage" | "style" | "saved">("queue");
   const [gamdlUrl, setGamdlUrl] = useState<string>("");
   const [busyText, setBusyText] = useState<string>("");
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const bridgeRef = useRefState<BridgeClient | null>(null);
 
   const sendCommand = useCallback(
@@ -294,6 +328,8 @@ export function SoundscapeApp() {
   const dur = Number(media.duration) || 0;
   const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
   const volLevel = media.muted ? 0 : Math.round(((Number(media.volume) || 0) / 100) * 7);
+  const muted = Boolean(media.muted) || volLevel === 0;
+  const repeatKey = media.repeat === "one" ? "repeat_one" : media.repeat === "all" ? "repeat_all" : "repeat_off";
   const queue = media.queue || [];
   const saved = media.saved || [];
   const sourceText =
@@ -356,7 +392,7 @@ export function SoundscapeApp() {
         <div
           class="ss-progress"
           role="slider"
-          aria-label="Position"
+          aria-label={label("position", lang)}
           aria-valuemin={0}
           aria-valuemax={Math.round(dur)}
           aria-valuenow={Math.round(pos)}
@@ -381,38 +417,75 @@ export function SoundscapeApp() {
             <button
               type="button"
               class={`ss-btn ${media.shuffle ? "is-active" : ""}`}
+              aria-label={label("shuffle", lang)}
+              aria-pressed={Boolean(media.shuffle)}
+              title={label("shuffle", lang)}
               onClick={() => void sendCommand("shuffle")}
             >
-              ⇄
+              <Icon id="shuffleTracks" />
             </button>
-            <button type="button" class="ss-btn" onClick={() => void sendCommand("previous")}>
-              ⏮
+            <button
+              type="button"
+              class="ss-btn"
+              aria-label={label("previous_track", lang)}
+              title={label("previous_track", lang)}
+              onClick={() => void sendCommand("previous")}
+            >
+              <Icon id="previousTrack" />
             </button>
-            <button type="button" class="ss-btn ss-play" onClick={() => void sendCommand("toggle-play")}>
-              {playing ? "❚❚" : "▶"}
+            <button
+              type="button"
+              class="ss-btn ss-play"
+              aria-label={label(playing ? "pause" : "play", lang)}
+              title={label(playing ? "pause" : "play", lang)}
+              onClick={() => void sendCommand("toggle-play")}
+            >
+              <Icon id={playing ? "pause" : "play"} />
             </button>
-            <button type="button" class="ss-btn" onClick={() => void sendCommand("next")}>
-              ⏭
+            <button
+              type="button"
+              class="ss-btn"
+              aria-label={label("next_track", lang)}
+              title={label("next_track", lang)}
+              onClick={() => void sendCommand("next")}
+            >
+              <Icon id="nextTrack" />
             </button>
             <button
               type="button"
               class={`ss-btn ${media.repeat && media.repeat !== "off" ? "is-active" : ""}`}
+              aria-label={label(repeatKey, lang)}
+              aria-pressed={repeatKey !== "repeat_off"}
+              title={label(repeatKey, lang)}
               onClick={() => void sendCommand("repeat")}
             >
-              ↻{media.repeat === "one" ? "1" : ""}
+              <Icon id="repeatTracks" />
+              {media.repeat === "one" ? (
+                <span class="ss-badge" aria-hidden="true">
+                  1
+                </span>
+              ) : null}
             </button>
           </div>
 
           <div class="ss-volume">
-            <button type="button" class="ss-btn" onClick={() => void sendCommand("toggle-mute")}>
-              {media.muted || volLevel === 0 ? "🔇" : "🔊"}
+            <button
+              type="button"
+              class="ss-btn"
+              aria-label={label(muted ? "unmute" : "mute", lang)}
+              aria-pressed={muted}
+              title={label(muted ? "unmute" : "mute", lang)}
+              onClick={() => void sendCommand("toggle-mute")}
+            >
+              <Icon id={muted ? "speakerMuted" : "speaker"} />
             </button>
             <div class="ss-vol-segs">
               {[1, 2, 3, 4, 5, 6, 7].map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
-                  aria-label={`Volume ${lvl}`}
+                  aria-label={`${label("volume", lang)} ${lvl}`}
+                  aria-pressed={volLevel >= lvl}
                   class={`ss-seg ${volLevel >= lvl ? "is-on" : ""}`}
                   onClick={() => void sendCommand("set-volume", { level: lvl })}
                 />
@@ -422,12 +495,19 @@ export function SoundscapeApp() {
 
           <button
             type="button"
-            class="ss-btn"
+            class="ss-btn ss-primary"
             disabled={!media.canSaveMoment}
+            title={media.canSaveMoment ? undefined : label("save_disabled", lang)}
+            aria-describedby={media.canSaveMoment ? undefined : "ss-save-reason"}
             onClick={() => void sendCommand("save-moment")}
           >
             {label("save_moment", lang)}
           </button>
+          {media.canSaveMoment ? null : (
+            <span id="ss-save-reason" class="ss-hint">
+              {label("save_disabled", lang)}
+            </span>
+          )}
         </div>
       </section>
 
@@ -529,7 +609,8 @@ export function SoundscapeApp() {
                     <button
                       type="button"
                       class="ss-row-del"
-                      aria-label="Remove"
+                      aria-label={label("remove", lang)}
+                      title={label("remove", lang)}
                       onClick={() => void sendCommand("remove-queue-item", { index: idx })}
                     >
                       ×
@@ -579,7 +660,7 @@ export function SoundscapeApp() {
             <div
               class="ss-field"
               role="slider"
-              aria-label="Sensory Color Field"
+              aria-label={label("field", lang)}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(media.style?.x ?? 50)}
@@ -616,14 +697,50 @@ export function SoundscapeApp() {
               <p class="ss-empty">{label("empty_saved", lang)}</p>
             ) : (
               saved.map((m) => (
-                <div key={m.id} class="ss-row">
-                  <button
-                    type="button"
-                    class="ss-row-play"
-                    onClick={() => void sendCommand("restore-moment", { id: m.id })}
-                  >
-                    <span class="ss-row-title">{m.name}</span>
-                    <span class="ss-row-sub">{m.count}</span>
+                <div key={m.id} class={`ss-row ${m.unavailable ? "is-unavailable" : ""}`}>
+                  {renaming?.id === m.id ? (
+                    <form
+                      class="ss-rename"
+                      onSubmit={(e: Event) => {
+                        e.preventDefault();
+                        const name = renaming.name.trim();
+                        setRenaming(null);
+                        if (name) void sendCommand("rename-moment", { id: m.id, name });
+                      }}
+                    >
+                      <input
+                        type="text"
+                        aria-label={label("moment_name", lang)}
+                        value={renaming.name}
+                        onInput={(e: Event) =>
+                          setRenaming({ id: m.id, name: (e.currentTarget as HTMLInputElement).value })
+                        }
+                      />
+                      <button type="submit" class="ss-btn">
+                        {label("rename_done", lang)}
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      class="ss-row-play"
+                      onClick={() => void sendCommand("restore-moment", { id: m.id })}
+                    >
+                      <span class="ss-row-title">{m.name}</span>
+                      <span class="ss-row-sub">{m.unavailable ? label("unavailable", lang) : m.count}</span>
+                    </button>
+                  )}
+                  {m.unavailable ? (
+                    <button
+                      type="button"
+                      class="ss-btn"
+                      onClick={() => void sendCommand("recover-moment", { id: m.id })}
+                    >
+                      {label(recoverKey(m.source), lang)}
+                    </button>
+                  ) : null}
+                  <button type="button" class="ss-row-del" onClick={() => setRenaming({ id: m.id, name: m.name })}>
+                    {label("rename", lang)}
                   </button>
                   <button
                     type="button"
