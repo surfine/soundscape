@@ -108,7 +108,7 @@ const COPY: Record<string, { en: string; zh: string }> = {
   restore: { en: "Restore", zh: "恢复" },
   delete: { en: "Delete", zh: "删除" },
   empty_queue: { en: "Choose a source above to start listening.", zh: "从上方选择音源开始聆听。" },
-  empty_saved: { en: "No saved moments yet.", zh: "还没有保存的时刻。" },
+  empty_saved: { en: "Your saved listening moments will appear here.", zh: "保存过的聆听时刻会出现在这里。" },
   // Icon-only keys name themselves: desk Balloon Help does not reach into a frame.
   shuffle: { en: "Shuffle", zh: "随机播放" },
   previous_track: { en: "Previous Track", zh: "上一首" },
@@ -753,7 +753,20 @@ export function SoundscapeApp() {
         ) : (
           <div class="ss-list">
             {saved.length === 0 ? (
-              <p class="ss-empty">{label("empty_saved", lang)}</p>
+              <div class="ss-empty">
+                <p>{label("empty_saved", lang)}</p>
+                {/* The one next step: music to save a moment of. */}
+                <button
+                  type="button"
+                  class="ss-btn"
+                  onClick={() => {
+                    setTab("queue");
+                    void sendCommand("choose-local");
+                  }}
+                >
+                  {label("choose_local", lang)}
+                </button>
+              </div>
             ) : (
               saved.map((m) => (
                 <div key={m.id} class={`ss-row ${m.unavailable ? "is-unavailable" : ""}`}>
