@@ -381,6 +381,15 @@ body,
   gap: 0;
   border: 0;
   height: 100vh;
+  background: transparent;
+}
+
+/* The floating stage is only the dancer: the page under it is see-through, so
+   the desk shows around the figure and its shadow. */
+html:has(.ss-app.is-frameless),
+html:has(.ss-app.is-frameless) body,
+html:has(.ss-app.is-frameless) #app {
+  background: transparent;
 }
 
 .ss-stage-view {
@@ -416,6 +425,7 @@ body,
 .ss-stage-view.is-frameless .ss-stage-viewport {
   border: 0;
   min-height: 0;
+  background: transparent;
 }
 
 .ss-stage-viewport.is-8bit::after {

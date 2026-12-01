@@ -209,7 +209,7 @@ export function App() {
         const bridge = await window.AIS6Bridge.connect({
           appId: "pocketPlayer",
           window: "pocketPlayer",
-          version: "1.2.0",
+          version: "1.3.0",
         });
         if (disposed) return;
         bridgeRef.current = bridge;

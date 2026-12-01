@@ -260,7 +260,9 @@ export function Stage3D({
 
     let renderer: THREE.WebGLRenderer | null = null;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: filter === "smooth", alpha: false });
+      // The floating stage has no backdrop: the dancer stands on the desk
+      // itself, so its canvas keeps an alpha channel and clears to nothing.
+      renderer = new THREE.WebGLRenderer({ antialias: filter === "smooth", alpha: frameless });
     } catch {
       return;
     }
@@ -275,7 +277,8 @@ export function Stage3D({
 
     const scene = new THREE.Scene();
     const initialField = monochrome ? "#e7e5dd" : resolveVibrantAdField(fieldColor, 0);
-    scene.background = new THREE.Color(initialField);
+    if (frameless) renderer.setClearColor(0x000000, 0);
+    else scene.background = new THREE.Color(initialField);
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
     camera.position.set(0, 0.42, 4.1);
@@ -344,7 +347,7 @@ export function Stage3D({
       }
 
       const activeColor = monochrome ? "#e7e5dd" : resolveVibrantAdField(tel.color, beatPos);
-      scene.background = new THREE.Color(activeColor);
+      if (!frameless) scene.background = new THREE.Color(activeColor);
       rig.eyeMat.color.set(activeColor);
 
       const pose = tel.playing
@@ -457,7 +460,7 @@ export function Stage3D({
       rig.dispose();
       renderer?.dispose();
     };
-  }, [filter, paused, reducedMotion, playing, monochrome, fieldColor, onPollBeat]);
+  }, [filter, paused, reducedMotion, playing, monochrome, fieldColor, onPollBeat, frameless]);
 
   return (
     <div class={`ss-stage-view ${frameless ? "is-frameless" : ""}`}>
@@ -499,10 +502,12 @@ export function Stage3D({
         }`}
       >
         <div ref={hostRef} class="ss-stage-canvas-host" />
-        <div class="ss-stage-ad-badge" aria-hidden="true">
-          <span class="ss-stage-ad-title">{trackTitle || "Soundscape"}</span>
-          {trackArtist ? <span class="ss-stage-ad-artist">{trackArtist}</span> : null}
-        </div>
+        {frameless ? null : (
+          <div class="ss-stage-ad-badge" aria-hidden="true">
+            <span class="ss-stage-ad-title">{trackTitle || "Soundscape"}</span>
+            {trackArtist ? <span class="ss-stage-ad-artist">{trackArtist}</span> : null}
+          </div>
+        )}
       </div>
     </div>
   );
