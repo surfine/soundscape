@@ -30,9 +30,11 @@ Open the URL printed by Vite. `npm run build` outputs the bundle to `dist/`; `np
 npm run check      # typecheck, lint, unit tests, build
 ```
 
-## Optional local catalog
+## iPod Ad Playlist catalog
 
-The 172-region `public/ipod-ads/*.json` preview catalog is excluded from Git. If you have a local mirror directory, you can generate the slimmed JSON files with:
+`public/ipod-ads/` holds the playlist for 172 regions: one JSON file per region with song titles, artists, albums, lengths and 30-second preview addresses from Apple's public catalog. The repository holds no audio; previews stream from Apple when played.
+
+To rebuild the files from a local mirror:
 
 ```sh
 IPOD_MIRROR_DIR=/path/to/ipod/data node scripts/slim-ipod-ads.mjs
@@ -60,4 +62,4 @@ Inside AI System 6, the app declares five capabilities in `public/app.manifest.j
 
 ## License
 
-MIT
+MIT for the code. The song titles, artist and album names and preview audio in the iPod Ad Playlist belong to Apple and the rights holders.

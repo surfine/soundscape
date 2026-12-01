@@ -30,9 +30,11 @@ npm run dev
 npm run check      # 类型检查、lint、单元测试、构建
 ```
 
-## 可选：生成本地试听歌单索引
+## iPod 广告歌单目录
 
-172 区的 `public/ipod-ads/*.json` 试听索引不提交至 Git 仓库。如有本地镜像目录，可通过环境变量生成瘦身后的 JSON：
+`public/ipod-ads/` 放着 172 区的歌单，每区一个 JSON 文件，内容是 Apple 公开目录里的歌名、艺人、专辑、长度和 30 秒试听地址。仓库里没有音频；播放时试听直接从 Apple 串流。
+
+从本地镜像重新生成这些文件：
 
 ```sh
 IPOD_MIRROR_DIR=/path/to/ipod/data node scripts/slim-ipod-ads.mjs
@@ -60,4 +62,4 @@ IPOD_MIRROR_DIR=/path/to/ipod/data node scripts/slim-ipod-ads.mjs
 
 ## 许可
 
-MIT
+代码采用 MIT。iPod 广告歌单里的歌名、艺人与专辑名称和试听音频归 Apple 及版权方所有。
