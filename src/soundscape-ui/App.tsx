@@ -152,6 +152,13 @@ function label(key: string, lang: Lang): string {
   return lang === "zh" ? row.zh : row.en;
 }
 
+// Enter Scene: how far the field's colour reaches, one surface per quarter of
+// the control (the desk player's reachAt): the deck from 25, the drawer from
+// 50, the window from 75.
+function reachAt(intensity: number, from: number): string {
+  return Math.min(1, Math.max(0, (intensity - from) / 25)).toFixed(3);
+}
+
 function formatSec(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
   const m = Math.floor(s / 60);
@@ -339,7 +346,8 @@ export function SoundscapeApp() {
   const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
   const volLevel = media.muted ? 0 : Math.round(((Number(media.volume) || 0) / 100) * 7);
   const muted = Boolean(media.muted) || volLevel === 0;
-  const sceneLevel = Math.round(((Number(media.style?.intensity) || 0) / 100) * 7);
+  const sceneIntensity = Number(media.style?.intensity) || 0;
+  const sceneLevel = Math.round((sceneIntensity / 100) * 7);
   const repeatKey = media.repeat === "one" ? "repeat_one" : media.repeat === "all" ? "repeat_all" : "repeat_off";
   const queue = media.queue || [];
   const saved = media.saved || [];
@@ -381,7 +389,14 @@ export function SoundscapeApp() {
     <div
       class="ss-shell"
       data-theme={theme}
-      style={{ "--ss-tint": media.color || "rgb(172 170 162)" } as Record<string, string>}
+      style={
+        {
+          "--ss-tint": media.color || "rgb(172 170 162)",
+          "--ss-reach-deck": reachAt(sceneIntensity, 25),
+          "--ss-reach-drawer": reachAt(sceneIntensity, 50),
+          "--ss-reach-frame": reachAt(sceneIntensity, 75),
+        } as Record<string, string>
+      }
     >
       <header class="ss-status">
         <span role="status">{busyText || media.status || label("ready", lang)}</span>
@@ -618,15 +633,17 @@ export function SoundscapeApp() {
                       <span class="ss-idx">{String(idx + 1).padStart(2, "0")}</span>
                       <span class="ss-row-title">{item.title}</span>
                     </button>
-                    <button
-                      type="button"
-                      class="ss-row-del"
-                      aria-label={label("remove", lang)}
-                      title={label("remove", lang)}
-                      onClick={() => void sendCommand("remove-queue-item", { index: idx })}
-                    >
-                      ×
-                    </button>
+                    {media.source === "system" ? null : (
+                      <button
+                        type="button"
+                        class="ss-row-del"
+                        aria-label={label("remove", lang)}
+                        title={label("remove", lang)}
+                        onClick={() => void sendCommand("remove-queue-item", { index: idx })}
+                      >
+                        ×
+                      </button>
+                    )}
                   </div>
                 ))
               )}
