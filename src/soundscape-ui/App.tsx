@@ -46,6 +46,9 @@ interface MediaSnapshot {
   repeat?: string;
   color?: string;
   style?: SoundscapeStyle;
+  /** The desk player's last message to the writer. */
+  status?: string;
+  gamdlBusy?: boolean;
   styleLabel?: string;
   systemConnected?: boolean;
   canSaveMoment?: boolean;
@@ -71,13 +74,15 @@ interface BridgeClient {
   enableSnapshots?: (opts: { producer?: "canvas" | "dom"; target?: Element | null }) => void;
 }
 
+// The desk player's own presets (window.ts STYLE_PRESETS): an id it does not
+// know would move nothing.
 const PRESETS = [
   { id: "standard", en: "Standard", zh: "标准" },
-  { id: "warm", en: "Warm", zh: "暖调" },
-  { id: "clear", en: "Clear", zh: "清澈" },
-  { id: "night", en: "Night", zh: "夜色" },
-  { id: "haze", en: "Haze", zh: "薄雾" },
-  { id: "luminous", en: "Luminous", zh: "微光" },
+  { id: "coldMist", en: "Cold Mist", zh: "冷雾" },
+  { id: "warmWood", en: "Warm Wood", zh: "暖木" },
+  { id: "nightSail", en: "Night Sail", zh: "夜航" },
+  { id: "sunlight", en: "Sunlight", zh: "日光" },
+  { id: "pulse", en: "Pulse", zh: "脉冲" },
 ] as const;
 
 const COPY: Record<string, { en: string; zh: string }> = {
@@ -119,6 +124,11 @@ const COPY: Record<string, { en: string; zh: string }> = {
   volume: { en: "Volume", zh: "音量" },
   remove: { en: "Remove", zh: "移除" },
   field: { en: "Sensory Color Field", zh: "感官色场" },
+  tension: { en: "Tension", zh: "张力" },
+  calm: { en: "Calm", zh: "平静" },
+  cold: { en: "Cold", zh: "冷" },
+  warm: { en: "Warm", zh: "暖" },
+  enter_scene: { en: "Enter Scene", zh: "入景" },
   // A grey key says why it is grey.
   save_disabled: { en: "Play a track first, then save this moment.", zh: "先播放一首歌，再保存此刻。" },
   rename: { en: "Rename", zh: "改名" },
@@ -329,6 +339,7 @@ export function SoundscapeApp() {
   const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
   const volLevel = media.muted ? 0 : Math.round(((Number(media.volume) || 0) / 100) * 7);
   const muted = Boolean(media.muted) || volLevel === 0;
+  const sceneLevel = Math.round(((Number(media.style?.intensity) || 0) / 100) * 7);
   const repeatKey = media.repeat === "one" ? "repeat_one" : media.repeat === "all" ? "repeat_all" : "repeat_off";
   const queue = media.queue || [];
   const saved = media.saved || [];
@@ -373,7 +384,7 @@ export function SoundscapeApp() {
       style={{ "--ss-tint": media.color || "rgb(172 170 162)" } as Record<string, string>}
     >
       <header class="ss-status">
-        <span>{busyText || label("ready", lang)}</span>
+        <span role="status">{busyText || media.status || label("ready", lang)}</span>
         <span class="ss-source-pill">{sourceText}</span>
       </header>
 
@@ -572,8 +583,9 @@ export function SoundscapeApp() {
               class="ss-gamdl-form"
               onSubmit={(e: Event) => {
                 e.preventDefault();
-                if (!gamdlUrl.trim()) return;
+                if (!gamdlUrl.trim() || media.gamdlBusy) return;
                 void sendCommand("gamdl-download", { url: gamdlUrl.trim() });
+                setGamdlUrl("");
               }}
             >
               <input
@@ -582,7 +594,7 @@ export function SoundscapeApp() {
                 placeholder={label("gamdl_placeholder", lang)}
                 onInput={(e: Event) => setGamdlUrl((e.currentTarget as HTMLInputElement).value)}
               />
-              <button type="submit" class="ss-btn">
+              <button type="submit" class="ss-btn" disabled={Boolean(media.gamdlBusy)}>
                 {label("gamdl_fetch", lang)}
               </button>
               {queue.length > 0 ? (
@@ -657,37 +669,67 @@ export function SoundscapeApp() {
                 {label("reset", lang)}
               </button>
             </div>
-            <div
-              class="ss-field"
-              role="slider"
-              aria-label={label("field", lang)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(media.style?.x ?? 50)}
-              tabIndex={0}
-              onClick={(e: MouseEvent) => {
-                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                const x = Math.round(Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)));
-                const y = Math.round(Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)));
-                void sendCommand("set-style", { x, y });
-              }}
-              onKeyDown={(e: KeyboardEvent) => {
-                const curX = media.style?.x ?? 50;
-                const curY = media.style?.y ?? 50;
-                if (e.key === "ArrowLeft") void sendCommand("set-style", { x: Math.max(0, curX - 10), y: curY });
-                else if (e.key === "ArrowRight")
-                  void sendCommand("set-style", { x: Math.min(100, curX + 10), y: curY });
-                else if (e.key === "ArrowUp") void sendCommand("set-style", { x: curX, y: Math.max(0, curY - 10) });
-                else if (e.key === "ArrowDown") void sendCommand("set-style", { x: curX, y: Math.min(100, curY + 10) });
-              }}
-            >
+            <div class="ss-axes">
+              <span class="ss-axis ss-axis-top" aria-hidden="true">
+                {label("tension", lang)}
+              </span>
+              <span class="ss-axis ss-axis-left" aria-hidden="true">
+                {label("cold", lang)}
+              </span>
               <div
-                class="ss-field-cursor"
-                style={{
-                  left: `${media.style?.x ?? 50}%`,
-                  top: `${media.style?.y ?? 50}%`,
+                class="ss-field"
+                role="slider"
+                aria-label={label("field", lang)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(media.style?.x ?? 50)}
+                tabIndex={0}
+                onClick={(e: MouseEvent) => {
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  const x = Math.round(Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)));
+                  const y = Math.round(Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)));
+                  void sendCommand("set-style", { x, y });
                 }}
-              />
+                onKeyDown={(e: KeyboardEvent) => {
+                  const curX = media.style?.x ?? 50;
+                  const curY = media.style?.y ?? 50;
+                  if (e.key === "ArrowLeft") void sendCommand("set-style", { x: Math.max(0, curX - 10), y: curY });
+                  else if (e.key === "ArrowRight")
+                    void sendCommand("set-style", { x: Math.min(100, curX + 10), y: curY });
+                  else if (e.key === "ArrowUp") void sendCommand("set-style", { x: curX, y: Math.max(0, curY - 10) });
+                  else if (e.key === "ArrowDown")
+                    void sendCommand("set-style", { x: curX, y: Math.min(100, curY + 10) });
+                }}
+              >
+                <div
+                  class="ss-field-cursor"
+                  style={{
+                    left: `${media.style?.x ?? 50}%`,
+                    top: `${media.style?.y ?? 50}%`,
+                  }}
+                />
+              </div>
+              <span class="ss-axis ss-axis-right" aria-hidden="true">
+                {label("warm", lang)}
+              </span>
+              <span class="ss-axis ss-axis-bottom" aria-hidden="true">
+                {label("calm", lang)}
+              </span>
+            </div>
+            <div class="ss-volume ss-intensity">
+              <span class="ss-control-label">{label("enter_scene", lang)}</span>
+              <div class="ss-vol-segs">
+                {[1, 2, 3, 4, 5, 6, 7].map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    aria-label={`${label("enter_scene", lang)} ${lvl}`}
+                    aria-pressed={sceneLevel >= lvl}
+                    class={`ss-seg ${sceneLevel >= lvl ? "is-on" : ""}`}
+                    onClick={() => void sendCommand("set-style", { intensity: Math.round((lvl / 7) * 100) })}
+                  />
+                ))}
+              </div>
             </div>
             <div class="ss-style-label">{media.styleLabel || ""}</div>
           </div>

@@ -438,3 +438,54 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* The field's four edges say what each direction means. */
+.ss-axes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    ". top ."
+    "left field right"
+    ". bottom .";
+  gap: 2px 8px;
+  font-size: 11px;
+}
+
+.ss-axes > .ss-field {
+  grid-area: field;
+}
+
+.ss-axis-left,
+.ss-axis-right {
+  align-self: center;
+}
+
+.ss-axis-top {
+  grid-area: top;
+  justify-self: center;
+}
+
+.ss-axis-left {
+  grid-area: left;
+}
+
+.ss-axis-right {
+  grid-area: right;
+}
+
+.ss-axis-bottom {
+  grid-area: bottom;
+  justify-self: center;
+  opacity: 0.7;
+}
+
+.ss-intensity {
+  align-items: center;
+  gap: 8px;
+}
+
+.ss-control-label {
+  font-size: 12px;
+}
