@@ -248,7 +248,7 @@ export function SoundscapeApp() {
         const bridge = await w.AIS6Bridge.connect({
           appId: "soundscape",
           window: "soundscape",
-          version: "1.1.0",
+          version: "1.2.0",
         });
         if (disposed) return;
         bridgeRef.current = bridge;
