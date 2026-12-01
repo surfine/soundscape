@@ -203,10 +203,6 @@ body,
   font: inherit;
 }
 
-.ss-row.is-unavailable .ss-row-sub {
-  font-style: italic;
-}
-
 .ss-tabs {
   display: flex;
   gap: 4px;
@@ -324,6 +320,32 @@ body,
   color: inherit;
   cursor: pointer;
   padding: 4px 8px;
+}
+
+/* A moment whose music is gone keeps its name first; the note goes under it. */
+.ss-row.is-unavailable .ss-row-play {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.ss-row.is-unavailable .ss-row-title {
+  max-width: 100%;
+}
+
+.ss-row.is-unavailable .ss-row-sub {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-row > .ss-btn,
+.ss-row > .ss-row-del {
+  flex: none;
+  white-space: nowrap;
 }
 
 .ss-field {
